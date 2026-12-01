@@ -404,7 +404,7 @@ def SDG7102A_SWEEP(HLEV=0.2, max_retries=10, retry_delay=0.1):
                 print("Max retries reached. Could not connect to the device.")
                 break
     end = time.time()
-    print("Elapsed time =", round(end-start,8), "seconds")
+    #print("Elapsed time =", round(end-start,8), "seconds")
 
 
  
