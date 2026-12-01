@@ -113,7 +113,7 @@ def ROUTINE_DNN(
         test_delay=ROUTINE_SETTINGS["test_delay"], test_sample=ROUTINE_SETTINGS["test_sample"], 
         bxclk_delay=ROUTINE_SETTINGS["bxclk_delay"],configClkGate=ROUTINE_SETTINGS["configClkGate"],
         scanLoadPhase =ROUTINE_SETTINGS["scanLoadPhase"],
-        vth0 = 0.08, vth1=0.16, vth2=0.32, readYproj=True, 
+        vth0 = 0.045, vth1=0.079, vth2=0.123, readYproj=True, 
         pixel_compout_csv=FNAL_SETTINGS["pixel_compout_csv"], dnn_csv=FNAL_SETTINGS["dnn_csv"]
 ):
         

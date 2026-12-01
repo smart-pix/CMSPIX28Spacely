@@ -34,9 +34,9 @@ def DNN(
     hidden_csv=None,
     dataDir = FNAL_SETTINGS["storageDirectory"],
     dateTime = None,
-    vth0=0.08,
-    vth1=0.16,
-    vth2=0.32,
+    vth0=0.045,
+    vth1=0.079,
+    vth2=0.123,
     readYproj=True,
     dnnPowerBool = False
 ):
@@ -58,6 +58,7 @@ def DNN(
     chipInfo = f"ChipVersion{FNAL_SETTINGS['chipVersion']}_ChipID{FNAL_SETTINGS['chipID']}_SuperPix{2 if V_LEVEL['SUPERPIX'] == 0.9 else 1}"
     testInfo = (dateTime if dateTime else datetime.now().strftime("%Y.%m.%d_%H.%M.%S")) + f"_{testType}"
     testInfo += f"_vth0-{V_LEVEL['vth0']:.3f}_vth1-{V_LEVEL['vth1']:.3f}_vth2-{V_LEVEL['vth2']:.3f}"
+    testInfo += f"_disc0-{V_LEVEL['disc0']:.3f}_disc1-{V_LEVEL['disc1']:.3f}"
     # output directory
     outDir = os.path.join(dataDir, chipInfo, testInfo)
     print(f"Saving results to {outDir}")
@@ -634,3 +635,9 @@ def setDisc(volt0, volt1):
     V_PORT["disc1"].set_voltage(volt1)
     V_LEVEL["disc1"] = volt1
     #measure bias 9
+
+def quickDiscScan(volts0 = [1.58],volts1=[1.2 , 1.21, 1.22, 1.23, 1.24, 1.25, 1.26, 1.27, 1.28, 1.29, 1.3 , 1.31, 1.32, 1.33, 1.34, 1.35, 1.36, 1.37, 1.38, 1.39, 1.4 , 1.41,1.42, 1.43, 1.44, 1.45, 1.46, 1.47, 1.48, 1.49, 1.5 , 1.51, 1.52, 1.53, 1.54, 1.55, 1.56, 1.57, 1.58, 1.59, 1.6 , 1.61, 1.62, 1.63, 1.64, 1.65, 1.66, 1.67, 1.68, 1.69, 1.7 , 1.71, 1.72, 1.73, 1.74, 1.75, 1.76, 1.77, 1.78, 1.79, 1.8 ]):#,volts1=[1.    , 1.0625, 1.125 , 1.1875, 1.25  , 1.3125, 1.375 , 1.4375, 1.5   , 1.5625, 1.625 , 1.6875, 1.75  , 1.8125, 1.875 , 1.9375,2.]):
+    for volt1 in volts1:
+        setDisc(volts0[0],volt1)
+        setDisc(volts0[0],volt1)
+        DNN(patternIndexes=[i for i in range(100)])

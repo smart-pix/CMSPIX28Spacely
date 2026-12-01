@@ -78,15 +78,15 @@ I_CHAN = {
 
 V_LEVEL = {"vdda": 0.9,
            "vddd": 0.9,
-           "vth0": 0.05,#0.031, #0.05 is 1000e-
-           "vth1": 0.08,#0.031, #0.08 is 1500e-
-           "vth2": 0.11,#0.031, #0.11 is 2000e-
+           "vth0": 0.031, #0.045,#0.05,#0.05,#0.031, #0.05 is 1000e-
+           "vth1": 0.031, #0.079,#0.08,#0.08,#0.031, #0.08 is 1500e-
+           "vth2": 0.031, #0.123,#0.16,#0.11,#0.031, #0.11 is 2000e-
            "VMC": 0.4,
            "SUPERPIX":0,#0.9,#0,
            "Ibias": 0.6,            #TUNE TO have 5uW/pixel
            "INJ_1": 2,
-           "disc0":0,
-           "disc1":0,
+           "disc0":1.580,#0,
+           "disc1":1.612,#1.600,#0,
 }
 
 I_LEVEL = {
@@ -149,7 +149,7 @@ I_VOLT_LIMIT = {
 FNAL_SETTINGS = {
     "storageDirectory" : "/local/d1/smartpixLab/scurveData", # "/mnt/local/CMSPIX28/data",#"/mnt/local/CMSPIX28/data/ChipVersion1_ChipID17_SuperPix1/Pnoise",#"/mnt/local/CMSPIX28/Scurve/data",#
     "chipVersion" : 1,
-    "chipID" : 22,#16,
+    "chipID" :16,#19,#22,#16,
     "pixel_compout_csv" : "/local/d1/smartpixLab/filter/model_pipeline/tmp/923_1847_3695/compouts_ylocal_0.00_1.35.csv",
     "dnn_csv" : "/local/d1/smartpixLab/filter/model_pipeline/tmp/firmware/weights/b5_w5_b2_w2_pixel_bin.csv",
         
@@ -160,15 +160,15 @@ ROUTINE_SETTINGS_UC = {
     "cfg_test_delay" : '5',
     "cfg_test_sample" :'20',
     "cfg_test_gate_config_clk" :'1',
-    "scan_load_delay" : '19',#'13', #in some parts of the code, this is #superpix1 '1C', superpix2 '1E',
+    "scan_load_delay" : '1C',#'19',#'13', #in some parts of the code, this is #superpix1 '1C', superpix2 '1E',
     "startBxclkState" : '0',
-    "bxclk_delay" : '12',   #in some parts of the code, this is '11' for superpix 1 and '12' for superpixel 2
+    "bxclk_delay" : '11',#'12',   #in some parts of the code, this is '11' for superpix 1 and '12' for superpixel 2
     "bxclk_period" : '28',
-    "injection_delay" : 'c',# '1E', #original was '1E' in ~r3 and ~r6 and ~r7, but for some reason '1D' in ~r4 #in some parts of the code, #superpix1 '1C', superpix2 '1E',
+    "injection_delay" : '1E',#'c', # 'd' was tried out for chip 19 # 'c', # was c for chip 22 # '1E', #original was '1E' in ~r3 and ~r6 and ~r7, but for some reason '1D' in ~r4 #in some parts of the code, #superpix1 '1C', superpix2 '1E',
     "scanLoopBackBit" : '0',
     "test_sample" : 'F',
     "test_delay" : '14',
-    "scanLoadPhase" : '26', #in some parts of the code, this is  #superpix1 '25', superpix2 '26',
+    "scanLoadPhase" : '25',#'26', #in some parts of the code, this is  #superpix1 '25', superpix2 '26',
     "loopbackBit" : 0,
     "progResetMask" : '0', #seems only for DNN function and ROUTINE_DNN
     "configClkGate" : '0', #seems only for DNN function and ROUTINE_DNN
@@ -181,7 +181,7 @@ ROUTINE_SETTINGS_FNAL = {
     "cfg_test_delay" : '5',
     "cfg_test_sample" :'20',
     "cfg_test_gate_config_clk" :'1',
-    "scan_load_delay" : '19',#'13', #in some parts of the code, this is #superpix1 '1C', superpix2 '1E',
+    "scan_load_delay" : '1C',#'13', #in some parts of the code, this is #superpix1 '1C', superpix2 '1E',
     "startBxclkState" : '0',
     "bxclk_delay" : '12',   #in some parts of the code, this is '11' for superpix 1 and '12' for superpixel 2
     "bxclk_period" : '28',

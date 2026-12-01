@@ -335,7 +335,7 @@ def PreProgSCurveBurst(
     os.chmod(outDir, mode=0o777)
 
     # loop over the voltage steps
-    for i in tqdm.tqdm(vasic_steps, desc="Voltage Step"):
+    for i in tqdm.tqdm(vasic_steps, desc="Voltage Step",disable=True):
         
         # vasic step
         v_asic = round(i, 3)
@@ -352,7 +352,7 @@ def PreProgSCurveBurst(
 
         # save data
         save_data = []
-        for j in tqdm.tqdm(range(nIter), desc="Number of Samples", leave=False):
+        for j in tqdm.tqdm(range(nIter), desc="Number of Samples", leave=False, disable=True):
 
             # write configuration
             hex_lists = [
@@ -430,10 +430,10 @@ def PreProgSCurveBurst(
 # This function runs PreProgSCurveBurst function over the entire matrix
 #-----------------------------------------------------------------------
 
-def SCurveMatrix():
+def SCurveMatrix(nPix=256):
 
     # global settings
-    nPix = 256
+    #nPix = 256
     # create an output directory
     dataDir = FNAL_SETTINGS["storageDirectory"]
     now = datetime.now().strftime("%Y.%m.%d_%H.%M.%S")
