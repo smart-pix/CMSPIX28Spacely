@@ -906,3 +906,213 @@ def ScurveDelaySweepAmpMatrix(
         outDir = os.path.dirname(os.path.normpath(pixDir))
 
     return outDir
+
+
+#-----------------------------------------------------------------------
+# SCurve2D function
+#-----------------------------------------------------------------------
+# 2D S-curve map of one pixel: hit rate vs injected charge (v_asic) and threshold (vth), at the fixed injection timing of
+# PreProgSCurveBurst_StaticPulse (pulse generator at its base delay, firmware injection_delay)
+# Scanned "horizontally": the injected charge is set once (outer loop) and the threshold is swept at each charge (inner loop),
+# so the pulse generator amplitude only changes len(vasicList) times
+# vasicList (in V at the ASIC) overrides vasic_min / vasic_max / vasic_step
+# By default vth0, vth1 and vth2 are set to the same value; use vthNames to sweep only some of them
+# injSource = "PG": pulse generator (pulseGen, None = bench default FNAL_SETTINGS["pulseGen"]), "CAR": CaR board INJ_1 (see SetInjection)
+# With the 81104A every charge is checked against its range (attenuator included) before the scan starts: ~10 mV minimum with 20 dB
+# Output: <test>/vasic_<V>/vth_<V>.npy (matrix: <test>/nPix<n>/vasic_<V>/vth_<V>.npy)
+# The thresholds are restored at the end
+# Analysis (2D maps per bit, 50% threshold vs v_asic with a linear fit per bit, matrix gain and offset maps):
+# CMSPIX28_DAQ/lab_analysis/PulseDelayScan.py (run through launchAnalysis.py)
+#-----------------------------------------------------------------------
+
+def SCurve2D(
+        nPix = 1,
+        progPixel = True,
+        vasic_min = 0.020,
+        vasic_max = 0.400,
+        vasic_step = 0.020,
+        vasicList = None,
+        vth_min = 0.000,
+        vth_max = 0.300,
+        vth_step = 0.005,
+        vthNames = ["vth0", "vth1", "vth2"],
+        injSource = "PG",
+        pulseGen = None, # key of PULSEGEN in A0, None = bench default FNAL_SETTINGS["pulseGen"]
+        scan_load_delay = '5',
+        startBxclkState = '0',
+        bxclk_delay = '10',
+        bxclk_period = '28',
+        injection_delay = '3', # TB3 default (81104A, inverted polarity), TB2 uses '7'
+        scanLoopBackBit = '0',
+        test_sample = '0F',
+        scanLoadPhase = '26',
+        test_delay = '14',
+        tsleep_vasic = 250e-3, # wait after each pulse amplitude change
+        tsleep_vth = 10e-3, # wait after each threshold change (same as PreProgSCurveBurst_StaticPulse)
+        nsample = 1365,
+        nIter = 1,
+        dataDir = FNAL_SETTINGS["storageDirectory"],
+        dateTime = None, # set by SCurve2DMatrix so all pixels share one test folder
+        testType = "SCurve2D",
+):
+
+    if nsample>1365:
+        print("You asked for more samples per iteration that the firmware can achieve. Max allowed is nsample = 1365. Please increase nIter instead and rerun.")
+        return
+    if not CheckInjSource(injSource):
+        return
+    if injSource == "PG":
+        pulseGen = pulseGenName(pulseGen)
+
+    # injected charges and thresholds: exact steps from the minimum, last point is the largest one <= maximum
+    if vasicList is None:
+        n_step = int(np.floor((vasic_max - vasic_min)/vasic_step + 1e-6))+1
+        vasicList = vasic_min + vasic_step*np.arange(n_step)
+    vasicList = sorted(round(float(v), 4) for v in vasicList)
+
+    # check every charge against the pulse generator range before programming or saving anything
+    # (81104A + attenuator: ~10 mV minimum and ~1 V maximum at the chip with 20 dB, see A81104A_SETTINGS)
+    if injSource == "PG" and pulseGen == "A81104A":
+        bad = []
+        for v in vasicList:
+            try:
+                _a81104a_hlev(2*v)
+            except ValueError as e:
+                bad.append((v, str(e)))
+        if bad:
+            print(f"SCurve2D not started: {len(bad)} of {len(vasicList)} charges are outside the 81104A range "
+                  f"({', '.join(f'{1000*v:.1f}' for v, _ in bad)} mV).")
+            print(bad[0][1])
+            return
+    if len(vasicList) == 0 or min(vasicList) <= 0:
+        print("SCurve2D not started: the injected charges must be > 0 V.")
+        return
+    n_step = int(np.floor((vth_max - vth_min)/vth_step + 1e-6))+1
+    vthList = [round(v, 4) for v in vth_min + vth_step*np.arange(n_step)]
+
+    # rough time estimate: threshold wait + burst (100us per sample) + ~50 ms readout per point
+    tTotal = len(vasicList)*len(vthList)*(tsleep_vth + 100e-6*nsample*nIter + 0.05) + len(vasicList)*tsleep_vasic
+    print(f"SCurve2D pixel {nPix}: {len(vasicList)} charges x {len(vthList)} thresholds, ~{tTotal/60:.1f} min")
+
+    # program single pixel
+    if progPixel:
+        ProgPixelsOnly(configclk_period='64', cfg_test_delay='5', cfg_test_sample='20',cfg_test_gate_config_clk ='1', pixelList = [nPix], pixelValue=[1])
+
+    DelayScanStatic(nPix, nsample, scan_load_delay, startBxclkState, bxclk_delay, bxclk_period, scanLoadPhase)
+
+    # 400MHz is the FPGA clock
+    bxclk_period_inMhz = 400/int(bxclk_period, 16)
+    injection_delay_in_ns = int(injection_delay,16)*2.5
+    bxclk_delay_in_ns = int(bxclk_delay,16)*2.5
+
+    # configure chip info
+    chipInfo = f"ChipVersion{FNAL_SETTINGS['chipVersion']}_ChipID{FNAL_SETTINGS['chipID']}_SuperPix{2 if V_LEVEL['SUPERPIX'] == 0.9 else 1}"
+    # configure test info
+    testInfo = (dateTime if dateTime else datetime.now().strftime("%Y.%m.%d_%H.%M.%S")) + f"_{testType}"
+    testInfo += f"_vasicMin{min(vasicList):.3f}_vasicMax{max(vasicList):.3f}_nVasic{len(vasicList)}_vthMin{vth_min:.3f}_vthMax{vth_max:.3f}_vthStep{vth_step:.4f}_nSample{nsample*nIter}_vdda{V_LEVEL['vdda']:.3f}_BXCLKf{bxclk_period_inMhz:.2f}_BxCLKDly{bxclk_delay_in_ns:.2f}_injDly{injection_delay_in_ns:.2f}_Ibias{V_LEVEL['Ibias']:.3f}"
+    if testType == "SCurve2DMatrix":
+        pixelInfo = f"nPix{nPix}"
+    else:
+        testInfo += f"_nPix{nPix}"
+        pixelInfo = ""
+    if injSource == "CAR":
+        testInfo += "_injSrcCAR"
+
+    # output directory
+    outDir = os.path.join(dataDir, chipInfo, testInfo, pixelInfo)
+    print(f"Saving results to {outDir}")
+    os.makedirs(outDir, exist_ok=True)
+    os.chmod(outDir, mode=0o777)
+
+    # remember starting thresholds to restore at the end
+    vthStart = {name : V_LEVEL[name] for name in vthNames}
+
+    try:
+        DelayScanSettings(outDir, bxclk_period=bxclk_period, bxclk_delay=bxclk_delay, scanLoadPhase=scanLoadPhase, scan_load_delay=scan_load_delay,
+                          injection_delay=injection_delay, test_delay=test_delay, test_sample=test_sample, injSource=injSource,
+                          pulseGen=pulseGen if injSource == "PG" else None, vasicList=vasicList, nPix=nPix, vthNames=vthNames)
+
+        # loop over the injected charges, sweep the threshold at each charge
+        for iA, v_asic in enumerate(tqdm.tqdm(vasicList, desc="Charge Step")):
+
+            # set the injected amplitude once per charge
+            # The Pulse generator voltage is divided by 2 at the ASIC input vin_test due to the 50ohm divider
+            if injSource == "PG":
+                PULSEGEN[pulseGen]["set_hlev"](v_asic*2)
+            else:
+                SetInjection(v_asic, injSource)
+            time.sleep(tsleep_vasic)
+
+            vasicDir = os.path.join(outDir, f"vasic_{v_asic:.4f}")
+            os.makedirs(vasicDir, exist_ok=True)
+
+            hitAny = []
+            for vth in tqdm.tqdm(vthList, desc="Threshold Step", leave=False):
+                for name in vthNames:
+                    V_PORT[name].set_voltage(vth)
+                    V_LEVEL[name] = vth
+                time.sleep(tsleep_vth) # let the bias settle
+
+                # read back what the board actually set, once for every threshold (first charge only, it is the same afterwards)
+                if iA == 0:
+                    for name in vthNames:
+                        v_rd = V_PORT[name].get_voltage()
+                        if abs(v_rd - vth) > vth_step/2:
+                            tqdm.tqdm.write(f"  WARNING: {name} set {vth:.4f} V, read back {v_rd:.4f} V (more than half a step off)")
+
+                save_data = DelayScanBurst(injection_delay, nsample, nIter, scanLoopBackBit, test_sample, test_delay)
+                np.save(os.path.join(vasicDir, f"vth_{vth:.4f}.npy"), save_data)
+                hitAny.append(100*np.any(save_data, axis=1).mean())
+
+            # quick look at the bench, full analysis is in lab_analysis/PulseDelayScan.py
+            above = [v for v, h in zip(vthList, hitAny) if h >= 50]
+            tqdm.tqdm.write(f"v_asic {1000*v_asic:.1f} mV: " + (f"highest threshold with >= 50% (any bit) = {1000*max(above):.1f} mV" if above else "no threshold with >= 50%"))
+
+    finally:
+        # put the thresholds and the injection back
+        for name, v in vthStart.items():
+            V_PORT[name].set_voltage(v)
+            V_LEVEL[name] = v
+        RestoreInjection(injSource)
+
+    return outDir
+
+
+#-----------------------------------------------------------------------
+# SCurve2DMatrix function
+#-----------------------------------------------------------------------
+# Runs SCurve2D for every pixel in pixelList, like ScurveDelaySweepMatrix
+# Each pixel is programmed alone; all pixels are stored in the same test folder: <test>/nPix<n>/vasic_<V>/vth_<V>.npy
+# A full sweep is long: the time per pixel is printed before starting; use pixelList to run a subset
+#-----------------------------------------------------------------------
+
+def SCurve2DMatrix(
+        pixelList = None, # None = all 256 pixels
+        dataDir = FNAL_SETTINGS["storageDirectory"],
+        **kwargs, # any other SCurve2D setting (vasic_min, vasicList, vth_min, injSource, injection_delay, ...)
+):
+
+    if pixelList is None:
+        pixelList = list(range(256))
+    print(f"SCurve2DMatrix: {len(pixelList)} pixels")
+
+    # same timestamp for every pixel so they end up in the same folder
+    now = datetime.now().strftime("%Y.%m.%d_%H.%M.%S")
+
+    outDir = None
+    for iP, nPix in enumerate(pixelList):
+        print(f"Pixel {nPix} ({iP+1}/{len(pixelList)})")
+        pixDir = SCurve2D(
+            nPix = nPix,
+            progPixel = True,
+            dataDir = dataDir,
+            dateTime = now,
+            testType = "SCurve2DMatrix",
+            **kwargs
+        )
+        if pixDir is None:
+            print("SCurve2D did not run, stopping the matrix scan.")
+            break
+        outDir = os.path.dirname(os.path.normpath(pixDir))
+
+    return outDir
